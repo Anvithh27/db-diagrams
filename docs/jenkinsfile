@@ -1,0 +1,37 @@
+pipeline {
+  agent any
+  parameters {
+    string(name: 'DB_HOST', defaultValue: 'localhost', description: 'DB host')
+    string(name: 'DB_PORT', defaultValue: '3306', description: 'DB port')
+    string(name: 'DB_NAME', defaultValue: '', description: 'DB name')
+  }
+  stages {
+    stage('Checkout') {
+      steps { checkout scm }
+    }
+    stage('Run update script') {
+      steps {
+        withCredentials([
+          usernamePassword(credentialsId: 'db-creds', usernameVariable: 'DB_USER', passwordVariable: 'DB_PASS'),
+          sshUserPrivateKey(credentialsId: 'gh-ssh', keyFileVariable: 'SSH_KEY_PATH', usernameVariable: 'GIT_SSH_USER')
+        ]) {
+          sh '''
+            eval "$(ssh-agent -s)"
+            ssh-add ${SSH_KEY_PATH}
+            # export envs
+            export DB_HOST="${DB_HOST}"
+            export DB_PORT="${DB_PORT}"
+            export DB_NAME="${DB_NAME}"
+            export DB_USER="${DB_USER}"
+            export DB_PASS="${DB_PASS}"
+            export GIT_USER_NAME="jenkins-ci"
+            export GIT_USER_EMAIL="jenkins@example.com"
+            ./update_schema.sh
+          '''
+        }
+      }
+    }
+  }
+  post { failure { echo "Pipeline failed. See console output." } }
+}
+
